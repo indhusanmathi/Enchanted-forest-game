@@ -64,6 +64,10 @@
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
+  function circlesOverlap(a, b) {
+    return distance(a, b) < a.shape.radius + b.shape.radius;
+  }
+
   function buildWorld() {
     state.elapsed = 0;
     state.tutorialHintActive = true;
@@ -276,14 +280,13 @@
       }
     }
 
-    // Update wisp states (idle | selected | completed) and reveal next wisp sequentially
+    // Update wisp states (idle | selected | completed) using exact sprite bounds and prevent double credit
     let changed = false;
     for (let i = 0; i < state.wisps.length; i++) {
       const w = state.wisps[i];
-      if (!w.revealed || w.state === "completed") continue;
+      if (w.revealed !== true || w.state === "completed" || w.attuned === true) continue;
 
-      const dist = distance(state.player, w);
-      if (dist < state.player.radius + 22) {
+      if (circlesOverlap(state.player, w)) {
         w.state = "completed";
         w.attuned = true;
         if (i + 1 < state.wisps.length) {
@@ -295,7 +298,7 @@
           state.tutorialHintActive = false;
         }
         changed = true;
-      } else if (dist < 95) {
+      } else if (distance(state.player, w) < 95) {
         w.state = "selected";
       } else {
         w.state = "idle";
@@ -303,10 +306,9 @@
     }
     if (changed) updateHud();
 
-    // Update shrine state (idle | selected | completed); requires all wisps attuned
-    const allAttuned = state.wisps.every((w) => w.attuned);
-    const shrineDist = distance(state.player, state.shrine);
-    if (shrineDist < state.player.radius + state.shrine.radius) {
+    // Update shrine state (idle | selected | completed) using exact sprite bounds
+    const allAttuned = state.wisps.every((w) => w.attuned === true && w.state === "completed");
+    if (state.shrine.state !== "completed" && circlesOverlap(state.player, state.shrine)) {
       if (allAttuned) {
         state.shrine.state = "completed";
         state.shrine.discovered = true;
@@ -320,9 +322,9 @@
         state.shrineLockedTimer = 1.4;
         hudStatus.textContent = "Attune all magical lights before awakening the shrine";
       }
-    } else if (allAttuned && shrineDist < 130) {
+    } else if (allAttuned && distance(state.player, state.shrine) < 130) {
       state.shrine.state = "selected";
-    } else {
+    } else if (state.shrine.state !== "completed") {
       state.shrine.state = "idle";
     }
   }
