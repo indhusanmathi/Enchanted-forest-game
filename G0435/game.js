@@ -43,7 +43,9 @@
     },
     wisps: [],
     trees: [],
-    fireflies: []
+    hazards: [],
+    fireflies: [],
+    tutorialHintActive: true
   };
 
   function randomRange(min, max) {
@@ -56,6 +58,7 @@
 
   function buildWorld() {
     state.elapsed = 0;
+    state.tutorialHintActive = true;
     state.player.x = 95;
     state.player.y = randomRange(110, HEIGHT - 110);
 
@@ -107,6 +110,12 @@
       state.trees.push({ x: tx, y: ty, radius });
     }
 
+    // Dormant/inactive later hazards deeper in the forest
+    state.hazards = [
+      { x: WIDTH * 0.56, y: HEIGHT * 0.28, radius: 24, active: false },
+      { x: WIDTH * 0.72, y: HEIGHT * 0.74, radius: 26, active: false }
+    ];
+
     // Ambient fireflies
     state.fireflies = Array.from({ length: 40 }, () => ({
       x: randomRange(0, WIDTH),
@@ -128,10 +137,12 @@
       hudStatus.textContent = "Press Start Journey to enter the woods";
     } else if (state.mode === "won") {
       hudStatus.textContent = "The ancient shrine shines once more!";
+    } else if (state.tutorialHintActive) {
+      hudStatus.textContent = "Tutorial: Move to the first golden light to attune";
     } else if (attunedCount === state.wisps.length) {
       hudStatus.textContent = "The shrine's beacon is revealed — seek its glow!";
     } else {
-      hudStatus.textContent = "Follow the magical lights through the mist";
+      hudStatus.textContent = "Follow the remaining lights to the hidden shrine";
     }
   }
 
@@ -207,9 +218,13 @@
 
     // Attune with nearby wisps
     let changed = false;
-    for (const w of state.wisps) {
+    for (let i = 0; i < state.wisps.length; i++) {
+      const w = state.wisps[i];
       if (!w.attuned && distance(state.player, w) < state.player.radius + 22) {
         w.attuned = true;
+        if (i === 0 || state.tutorialHintActive) {
+          state.tutorialHintActive = false;
+        }
         changed = true;
       }
     }
@@ -227,17 +242,47 @@
   }
 
   function drawBackground() {
+    // Low-contrast twilight sky & deep forest backdrop
     const grad = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    grad.addColorStop(0, "#0a1924");
-    grad.addColorStop(1, "#07121a");
+    grad.addColorStop(0, "#08131d");
+    grad.addColorStop(0.55, "#0b1a24");
+    grad.addColorStop(1, "#060e14");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
+    // Distant misty tree-line silhouettes (muted for background separation)
+    ctx.fillStyle = "rgba(14, 32, 40, 0.55)";
+    for (let i = 0; i < 14; i++) {
+      const x = i * 76 + 20;
+      const h = 110 + ((i * 37) % 60);
+      ctx.beginPath();
+      ctx.moveTo(x - 36, HEIGHT);
+      ctx.lineTo(x, HEIGHT - h);
+      ctx.lineTo(x + 36, HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Soft moonlight shafts
+    ctx.save();
+    ctx.fillStyle = "rgba(120, 195, 210, 0.04)";
+    for (let i = 0; i < 3; i++) {
+      const sx = 180 + i * 280;
+      ctx.beginPath();
+      ctx.moveTo(sx, 0);
+      ctx.lineTo(sx + 90, 0);
+      ctx.lineTo(sx + 210, HEIGHT);
+      ctx.lineTo(sx + 60, HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
     // Subtle forest floor moss patches
-    ctx.fillStyle = "rgba(35, 84, 72, 0.16)";
+    ctx.fillStyle = "rgba(24, 56, 52, 0.18)";
     for (let i = 0; i < 8; i++) {
-      const x = ((i * 157) % WIDTH);
-      const y = ((i * 223) % HEIGHT);
+      const x = (i * 157) % WIDTH;
+      const y = (i * 223) % HEIGHT;
       ctx.beginPath();
       ctx.ellipse(x, y, 70, 34, 0.3 * i, 0, Math.PI * 2);
       ctx.fill();
@@ -370,11 +415,63 @@
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
   }
 
+  function drawHazards() {
+    // Inactive/dormant briar hazards kept harmless during the tutorial
+    for (const h of state.hazards) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(130, 115, 150, 0.28)";
+      ctx.setLineDash([4, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(90, 78, 110, 0.18)";
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.radius - 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawTutorialHint() {
+    if (!state.tutorialHintActive || state.mode !== "playing" || state.wisps.length === 0) {
+      return;
+    }
+    const firstWisp = state.wisps[0];
+    const pulse = 0.5 + 0.5 * Math.sin(state.time * 4);
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 217, 125, ${(0.45 + 0.45 * pulse).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(firstWisp.x, firstWisp.y, 24 + pulse * 6, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.font = "600 13px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(8, 18, 26, 0.85)";
+    const label = "Touch to attune";
+    const textW = ctx.measureText(label).width + 16;
+    const boxX = firstWisp.x - textW / 2;
+    const boxY = firstWisp.y - 46;
+    ctx.fillRect(boxX, boxY, textW, 22);
+    ctx.strokeStyle = "rgba(255, 217, 125, 0.6)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(boxX, boxY, textW, 22);
+
+    ctx.fillStyle = "#ffeaa7";
+    ctx.fillText(label, firstWisp.x, boxY + 15);
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
+    drawHazards();
     drawShrine();
     drawTrees();
     drawWisps();
+    drawTutorialHint();
     drawPlayer();
     drawFireflies();
     drawMistOverlay();
