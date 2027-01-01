@@ -16,6 +16,7 @@
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
+  const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const LEVEL_CONSTRAINTS = {
     1: {
@@ -287,10 +288,15 @@
       if (f.y > HEIGHT) f.y = 0;
     }
 
-    // Update wisp bobbing
+    // Update wisp bobbing (skipped when reduced motion is preferred)
     for (const w of state.wisps) {
-      w.x = w.baseX + Math.cos(state.time * 1.4 + w.phase) * 10;
-      w.y = w.baseY + Math.sin(state.time * 1.9 + w.phase) * 12;
+      if (prefersReducedMotion) {
+        w.x = w.baseX;
+        w.y = w.baseY;
+      } else {
+        w.x = w.baseX + Math.cos(state.time * 1.4 + w.phase) * 10;
+        w.y = w.baseY + Math.sin(state.time * 1.9 + w.phase) * 12;
+      }
     }
 
     if (state.mode !== "playing") return;
@@ -511,9 +517,25 @@
     ctx.fill();
 
     ctx.strokeStyle =
-      shrineState === "completed" ? "#ffffff" : shrineState === "selected" ? "#ffd97d" : "#9bf6df";
-    ctx.lineWidth = shrineState === "selected" ? 3 : 2;
+      state.shrineLockedTimer > 0
+        ? "#ff6b8b"
+        : shrineState === "completed"
+          ? "#ffffff"
+          : shrineState === "selected"
+            ? "#ffd97d"
+            : "#9bf6df";
+    ctx.lineWidth = state.shrineLockedTimer > 0 || shrineState === "selected" ? 3 : 2;
     ctx.stroke();
+
+    // Distinct invalid-action cue ring when shrine is locked
+    if (state.shrineLockedTimer > 0) {
+      const shake = prefersReducedMotion ? 0 : Math.sin(state.time * 36) * 2.5;
+      ctx.strokeStyle = "rgba(255, 107, 139, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x + shake, y, radius + 8, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Glowing rune core
     ctx.fillStyle =
@@ -568,7 +590,13 @@
       ctx.arc(w.x, w.y, glowRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      if (isSelected) {
+      if (isCompleted) {
+        ctx.strokeStyle = "#7ef7d4";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, 10, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (isSelected) {
         ctx.strokeStyle = "rgba(255, 240, 170, 0.85)";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -733,7 +761,7 @@
     if (!state.revealEffect) return;
     const { x, y, timer } = state.revealEffect;
     const progress = 1 - timer / 1.1;
-    const radius = 14 + progress * 34;
+    const radius = prefersReducedMotion ? 24 : 14 + progress * 34;
     ctx.save();
     ctx.strokeStyle = `rgba(255, 217, 125, ${(1 - progress).toFixed(2)})`;
     ctx.lineWidth = 2.5;
