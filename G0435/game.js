@@ -424,9 +424,10 @@
 
     updateHud();
       } else {
+        const remaining = state.wisps.filter((w) => !w.attuned).length;
         state.shrine.state = "selected";
         state.shrineLockedTimer = 1.4;
-        hudStatus.textContent = "Attune all magical lights before awakening the shrine";
+        hudStatus.textContent = `Shrine locked: attune ${remaining} more magical ${remaining === 1 ? "light" : "lights"}`;
       }
     } else if (allAttuned && distance(state.player, state.shrine) < 130) {
       state.shrine.state = "selected";
