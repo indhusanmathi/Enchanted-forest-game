@@ -98,7 +98,8 @@
         phase: i * 1.3,
         state: "idle", // "idle" | "selected" | "completed"
         attuned: false,
-        reset: { x: baseX, y: wy, state: "idle" }
+        revealed: i === 0,
+        reset: { x: baseX, y: wy, state: "idle", revealed: i === 0 }
       });
     }
 
@@ -184,6 +185,7 @@
       w.y = w.reset.y;
       w.state = w.reset.state;
       w.attuned = false;
+      w.revealed = w.reset.revealed;
     }
 
     updateHud();
@@ -263,16 +265,19 @@
       }
     }
 
-    // Update wisp states (idle | selected | completed) and attune on contact
+    // Update wisp states (idle | selected | completed) and reveal next wisp sequentially
     let changed = false;
     for (let i = 0; i < state.wisps.length; i++) {
       const w = state.wisps[i];
-      if (w.state === "completed") continue;
+      if (!w.revealed || w.state === "completed") continue;
 
       const dist = distance(state.player, w);
       if (dist < state.player.radius + 22) {
         w.state = "completed";
         w.attuned = true;
+        if (i + 1 < state.wisps.length) {
+          state.wisps[i + 1].revealed = true;
+        }
         if (i === 0 || state.tutorialHintActive) {
           state.tutorialHintActive = false;
         }
@@ -415,6 +420,7 @@
 
   function drawWisps() {
     for (const w of state.wisps) {
+      if (!w.revealed) continue;
       const isCompleted = w.state === "completed";
       const isSelected = w.state === "selected";
       const glowRadius = isCompleted ? 38 : isSelected ? 34 : 26;
@@ -570,9 +576,22 @@
     requestAnimationFrame(gameLoop);
   }
 
+  function clearHeldInputs() {
+    keys.clear();
+    pointer.active = false;
+  }
+
   window.addEventListener("keydown", (e) => {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
       e.preventDefault();
+    }
+    if (e.code === "KeyR" && !e.repeat) {
+      startGame();
+      return;
+    }
+    if ((e.code === "Enter" || e.code === "Space") && state.mode !== "playing" && !e.repeat) {
+      startGame();
+      return;
     }
     keys.add(e.code);
   });
@@ -580,6 +599,8 @@
   window.addEventListener("keyup", (e) => {
     keys.delete(e.code);
   });
+
+  window.addEventListener("blur", clearHeldInputs);
 
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
