@@ -888,7 +888,7 @@
   window.addEventListener("blur", clearHeldInputs);
 
   startBtn.addEventListener("click", () => startGame(1));
-  restartBtn.addEventListener("click", () => startGame(state.level));
+  restartBtn.addEventListener("click", () => startGame(1));
   nextLevelBtn.addEventListener("click", () => startGame(2));
   retryBarBtn.addEventListener("click", () => startGame(state.level));
   muteBtn.addEventListener("click", toggleMute);
