@@ -30,16 +30,22 @@
     time: 0,
     elapsed: 0,
     player: {
-      x: 110,
+      x: 95,
       y: HEIGHT / 2,
+      shape: { type: "circle", radius: 12 },
       radius: 12,
-      speed: 190
+      speed: 190,
+      state: "idle",
+      reset: { x: 95, y: HEIGHT / 2, state: "idle" }
     },
     shrine: {
       x: WIDTH - 115,
       y: HEIGHT / 2,
+      shape: { type: "circle", radius: 28 },
       radius: 28,
-      discovered: false
+      state: "idle", // "idle" | "selected" | "completed"
+      discovered: false,
+      reset: { x: WIDTH - 115, y: HEIGHT / 2, state: "idle" }
     },
     wisps: [],
     trees: [],
@@ -59,12 +65,19 @@
   function buildWorld() {
     state.elapsed = 0;
     state.tutorialHintActive = true;
-    state.player.x = 95;
-    state.player.y = randomRange(110, HEIGHT - 110);
+    const startY = randomRange(110, HEIGHT - 110);
+    state.player.reset = { x: 95, y: startY, state: "idle" };
+    state.player.x = state.player.reset.x;
+    state.player.y = state.player.reset.y;
+    state.player.state = state.player.reset.state;
 
     // Place the hidden shrine on the far side of the forest
-    state.shrine.x = randomRange(WIDTH - 165, WIDTH - 85);
-    state.shrine.y = randomRange(100, HEIGHT - 100);
+    const shrineX = randomRange(WIDTH - 165, WIDTH - 85);
+    const shrineY = randomRange(100, HEIGHT - 100);
+    state.shrine.reset = { x: shrineX, y: shrineY, state: "idle" };
+    state.shrine.x = state.shrine.reset.x;
+    state.shrine.y = state.shrine.reset.y;
+    state.shrine.state = state.shrine.reset.state;
     state.shrine.discovered = false;
 
     // Create 5 guiding magical wisps along a winding path toward the shrine
@@ -75,13 +88,17 @@
       const baseX = state.player.x + (state.shrine.x - state.player.x) * t;
       const baseY = state.player.y + (state.shrine.y - state.player.y) * t;
       const offsetY = Math.sin(i * 1.9 + 0.6) * 110;
+      const wy = Math.max(70, Math.min(HEIGHT - 70, baseY + offsetY));
       state.wisps.push({
         baseX,
-        baseY: Math.max(70, Math.min(HEIGHT - 70, baseY + offsetY)),
+        baseY: wy,
         x: baseX,
-        y: baseY,
+        y: wy,
+        shape: { type: "circle", radius: 14 },
         phase: i * 1.3,
-        attuned: false
+        state: "idle", // "idle" | "selected" | "completed"
+        attuned: false,
+        reset: { x: baseX, y: wy, state: "idle" }
       });
     }
 
@@ -146,8 +163,38 @@
     }
   }
 
+  function resetWorld() {
+    state.elapsed = 0;
+    state.tutorialHintActive = true;
+    pointer.active = false;
+
+    state.player.x = state.player.reset.x;
+    state.player.y = state.player.reset.y;
+    state.player.state = state.player.reset.state;
+
+    state.shrine.x = state.shrine.reset.x;
+    state.shrine.y = state.shrine.reset.y;
+    state.shrine.state = state.shrine.reset.state;
+    state.shrine.discovered = false;
+
+    for (const w of state.wisps) {
+      w.baseX = w.reset.x;
+      w.baseY = w.reset.y;
+      w.x = w.reset.x;
+      w.y = w.reset.y;
+      w.state = w.reset.state;
+      w.attuned = false;
+    }
+
+    updateHud();
+  }
+
   function startGame() {
-    buildWorld();
+    if (state.wisps.length === 0) {
+      buildWorld();
+    } else {
+      resetWorld();
+    }
     state.mode = "playing";
     startOverlay.classList.add("hidden");
     winOverlay.classList.add("hidden");
@@ -216,28 +263,42 @@
       }
     }
 
-    // Attune with nearby wisps
+    // Update wisp states (idle | selected | completed) and attune on contact
     let changed = false;
     for (let i = 0; i < state.wisps.length; i++) {
       const w = state.wisps[i];
-      if (!w.attuned && distance(state.player, w) < state.player.radius + 22) {
+      if (w.state === "completed") continue;
+
+      const dist = distance(state.player, w);
+      if (dist < state.player.radius + 22) {
+        w.state = "completed";
         w.attuned = true;
         if (i === 0 || state.tutorialHintActive) {
           state.tutorialHintActive = false;
         }
         changed = true;
+      } else if (dist < 95) {
+        w.state = "selected";
+      } else {
+        w.state = "idle";
       }
     }
     if (changed) updateHud();
 
-    // Check shrine discovery
-    if (distance(state.player, state.shrine) < state.player.radius + state.shrine.radius) {
+    // Update shrine state (idle | selected | completed)
+    const shrineDist = distance(state.player, state.shrine);
+    if (shrineDist < state.player.radius + state.shrine.radius) {
+      state.shrine.state = "completed";
       state.shrine.discovered = true;
       state.mode = "won";
       const attunedCount = state.wisps.filter((w) => w.attuned).length;
       winMessage.textContent = `You uncovered the hidden shrine in ${state.elapsed.toFixed(1)}s with ${attunedCount}/${state.wisps.length} wisps attuned.`;
       winOverlay.classList.remove("hidden");
       updateHud();
+    } else if (shrineDist < 130) {
+      state.shrine.state = "selected";
+    } else {
+      state.shrine.state = "idle";
     }
   }
 
@@ -290,31 +351,39 @@
   }
 
   function drawShrine() {
-    const { x, y, radius, discovered } = state.shrine;
+    const { x, y, radius, state: shrineState } = state.shrine;
     const pulse = 0.7 + 0.3 * Math.sin(state.time * 2.5);
 
-    // Outer aura
-    const auraRadius = discovered ? 95 : 55;
+    // Outer aura: idle (soft teal), selected (brighter gold-teal), completed (radiant)
+    const auraRadius = shrineState === "completed" ? 105 : shrineState === "selected" ? 75 : 55;
+    const auraColor =
+      shrineState === "completed"
+        ? "126, 247, 212"
+        : shrineState === "selected"
+          ? "255, 226, 138"
+          : "126, 247, 212";
     const aura = ctx.createRadialGradient(x, y, 6, x, y, auraRadius);
-    aura.addColorStop(0, `rgba(126, 247, 212, ${0.42 * pulse})`);
-    aura.addColorStop(1, "rgba(126, 247, 212, 0)");
+    aura.addColorStop(0, `rgba(${auraColor}, ${(shrineState === "idle" ? 0.32 : 0.55) * pulse})`);
+    aura.addColorStop(1, `rgba(${auraColor}, 0)`);
     ctx.fillStyle = aura;
     ctx.beginPath();
     ctx.arc(x, y, auraRadius, 0, Math.PI * 2);
     ctx.fill();
 
     // Stone pedestal
-    ctx.fillStyle = "#3c5460";
+    ctx.fillStyle = shrineState === "completed" ? "#4b6b78" : "#3c5460";
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = "#9bf6df";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle =
+      shrineState === "completed" ? "#ffffff" : shrineState === "selected" ? "#ffd97d" : "#9bf6df";
+    ctx.lineWidth = shrineState === "selected" ? 3 : 2;
     ctx.stroke();
 
     // Glowing rune core
-    ctx.fillStyle = "#9bf6df";
+    ctx.fillStyle =
+      shrineState === "completed" ? "#eafff9" : shrineState === "selected" ? "#ffeaa7" : "#9bf6df";
     ctx.beginPath();
     ctx.moveTo(x, y - 12);
     ctx.lineTo(x + 10, y);
@@ -346,10 +415,16 @@
 
   function drawWisps() {
     for (const w of state.wisps) {
-      const glowRadius = w.attuned ? 36 : 28;
-      const color = w.attuned ? "155, 246, 223" : "255, 217, 125";
+      const isCompleted = w.state === "completed";
+      const isSelected = w.state === "selected";
+      const glowRadius = isCompleted ? 38 : isSelected ? 34 : 26;
+      const color = isCompleted
+        ? "126, 247, 212"
+        : isSelected
+          ? "255, 240, 170"
+          : "255, 217, 125";
       const glow = ctx.createRadialGradient(w.x, w.y, 2, w.x, w.y, glowRadius);
-      glow.addColorStop(0, `rgba(${color}, 0.9)`);
+      glow.addColorStop(0, `rgba(${color}, 0.92)`);
       glow.addColorStop(0.45, `rgba(${color}, 0.35)`);
       glow.addColorStop(1, `rgba(${color}, 0)`);
 
@@ -358,9 +433,17 @@
       ctx.arc(w.x, w.y, glowRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = w.attuned ? "#eafff9" : "#fff5cc";
+      if (isSelected) {
+        ctx.strokeStyle = "rgba(255, 240, 170, 0.85)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, 12, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = isCompleted ? "#eafff9" : isSelected ? "#ffffff" : "#fff5cc";
       ctx.beginPath();
-      ctx.arc(w.x, w.y, 5, 0, Math.PI * 2);
+      ctx.arc(w.x, w.y, isSelected ? 6 : 5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
