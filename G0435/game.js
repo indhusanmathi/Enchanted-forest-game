@@ -6,6 +6,7 @@
   const winOverlay = document.getElementById("winOverlay");
   const startBtn = document.getElementById("startBtn");
   const restartBtn = document.getElementById("restartBtn");
+  const retryBarBtn = document.getElementById("retryBarBtn");
   const hudStatus = document.getElementById("hudStatus");
   const hudWisps = document.getElementById("hudWisps");
   const winMessage = document.getElementById("winMessage");
@@ -14,6 +15,15 @@
   const HEIGHT = canvas.height;
 
   const keys = new Set();
+  const pointer = { active: false, x: 0, y: 0 };
+
+  function mapPointerToCanvas(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) * WIDTH) / rect.width,
+      y: ((event.clientY - rect.top) * HEIGHT) / rect.height
+    };
+  }
 
   const state = {
     mode: "title", // "title" | "playing" | "won"
@@ -162,6 +172,15 @@
     if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
     if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
     if (keys.has("ArrowRight") || keys.has("KeyD")) dx += 1;
+
+    if (dx === 0 && dy === 0 && pointer.active) {
+      const pdx = pointer.x - state.player.x;
+      const pdy = pointer.y - state.player.y;
+      if (Math.hypot(pdx, pdy) > 6) {
+        dx = pdx;
+        dy = pdy;
+      }
+    }
 
     if (dx !== 0 || dy !== 0) {
       const len = Math.hypot(dx, dy);
@@ -384,6 +403,25 @@
 
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+  retryBarBtn.addEventListener("click", startGame);
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const pos = mapPointerToCanvas(e);
+    pointer.active = true;
+    pointer.x = pos.x;
+    pointer.y = pos.y;
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!pointer.active) return;
+    const pos = mapPointerToCanvas(e);
+    pointer.x = pos.x;
+    pointer.y = pos.y;
+  });
+
+  window.addEventListener("pointerup", () => {
+    pointer.active = false;
+  });
 
   buildWorld();
   requestAnimationFrame(gameLoop);
