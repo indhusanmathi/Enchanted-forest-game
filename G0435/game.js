@@ -150,9 +150,9 @@
     // Hazards: dormant in Level 1 tutorial, active competing briar pattern in Level 2
     if (levelConfig.activeHazards) {
       state.hazards = [
-        { baseX: WIDTH * 0.34, baseY: HEIGHT * 0.30, x: WIDTH * 0.34, y: HEIGHT * 0.30, shape: { type: "circle", radius: 24 }, radius: 24, active: true, vy: 58, range: 95, phase: 0 },
-        { baseX: WIDTH * 0.54, baseY: HEIGHT * 0.66, x: WIDTH * 0.54, y: HEIGHT * 0.66, shape: { type: "circle", radius: 26 }, radius: 26, active: true, vy: 64, range: 105, phase: 1.7 },
-        { baseX: WIDTH * 0.74, baseY: HEIGHT * 0.42, x: WIDTH * 0.74, y: HEIGHT * 0.42, shape: { type: "circle", radius: 24 }, radius: 24, active: true, vy: 60, range: 100, phase: 3.1 }
+        { baseX: WIDTH * 0.34, baseY: HEIGHT * 0.30, x: WIDTH * 0.34, y: HEIGHT * 0.30, shape: { type: "circle", radius: 24 }, radius: 24, active: true, range: 95, phase: 0, cycleTime: 0, phaseState: "warning" },
+        { baseX: WIDTH * 0.54, baseY: HEIGHT * 0.66, x: WIDTH * 0.54, y: HEIGHT * 0.66, shape: { type: "circle", radius: 26 }, radius: 26, active: true, range: 105, phase: 1.7, cycleTime: 1.7, phaseState: "active" },
+        { baseX: WIDTH * 0.74, baseY: HEIGHT * 0.42, x: WIDTH * 0.74, y: HEIGHT * 0.42, shape: { type: "circle", radius: 24 }, radius: 24, active: true, range: 100, phase: 3.1, cycleTime: 3.1, phaseState: "recovery" }
       ];
     } else {
       state.hazards = [
@@ -170,6 +170,14 @@
       phase: randomRange(0, Math.PI * 2),
       size: randomRange(1.2, 2.6)
     }));
+
+    for (const h of state.hazards) {
+      if (!h.active) continue;
+      h.cycleTime = h.phase;
+      h.x = h.baseX;
+      h.y = h.baseY;
+      h.phaseState = "warning";
+    }
 
     updateHud();
   }
@@ -220,6 +228,14 @@
       w.revealed = w.reset.revealed;
     }
 
+    for (const h of state.hazards) {
+      if (!h.active) continue;
+      h.cycleTime = h.phase;
+      h.x = h.baseX;
+      h.y = h.baseY;
+      h.phaseState = "warning";
+    }
+
     updateHud();
   }
 
@@ -234,6 +250,14 @@
     startOverlay.classList.add("hidden");
     winOverlay.classList.add("hidden");
     nextLevelBtn.classList.add("hidden");
+    for (const h of state.hazards) {
+      if (!h.active) continue;
+      h.cycleTime = h.phase;
+      h.x = h.baseX;
+      h.y = h.baseY;
+      h.phaseState = "warning";
+    }
+
     updateHud();
   }
 
@@ -307,17 +331,31 @@
       }
     }
 
-    // Update active Level 2 hazards (only when level constraint enables activeHazards)
+    // Update active Level 2 hazards: warning (1.2s) -> active (1.8s) -> recovery (1.4s)
     const levelConfig = LEVEL_CONSTRAINTS[state.level] || LEVEL_CONSTRAINTS[1];
     if (levelConfig.activeHazards) {
+      const WARNING_DUR = 1.2;
+      const ACTIVE_DUR = 1.8;
+      const RECOVERY_DUR = 1.4;
+      const TOTAL_CYCLE = WARNING_DUR + ACTIVE_DUR + RECOVERY_DUR;
+
       for (const h of state.hazards) {
         if (!h.active) continue;
+        h.cycleTime = (h.cycleTime + dt) % TOTAL_CYCLE;
+        if (h.cycleTime < WARNING_DUR) {
+          h.phaseState = "warning";
+        } else if (h.cycleTime < WARNING_DUR + ACTIVE_DUR) {
+          h.phaseState = "active";
+        } else {
+          h.phaseState = "recovery";
+        }
+
         h.y = h.baseY + Math.sin(state.time * 1.6 + h.phase) * h.range;
-        if (circlesOverlap(state.player, h) && levelConfig.hazardPenalty === "respawn") {
+        if (h.phaseState === "active" && circlesOverlap(state.player, h) && levelConfig.hazardPenalty === "respawn") {
           state.player.x = state.player.reset.x;
           state.player.y = state.player.reset.y;
           pointer.active = false;
-          hudStatus.textContent = "Touched a briar hazard! Returned to the glade";
+          hudStatus.textContent = "Touched an active briar hazard! Returned to the glade";
         }
       }
     }
@@ -363,7 +401,15 @@
           nextLevelBtn.classList.add("hidden");
         }
         winOverlay.classList.remove("hidden");
-        updateHud();
+        for (const h of state.hazards) {
+      if (!h.active) continue;
+      h.cycleTime = h.phase;
+      h.x = h.baseX;
+      h.y = h.baseY;
+      h.phaseState = "warning";
+    }
+
+    updateHud();
       } else {
         state.shrine.state = "selected";
         state.shrineLockedTimer = 1.4;
@@ -577,21 +623,49 @@
     for (const h of state.hazards) {
       ctx.save();
       if (h.active) {
-        // Active Level 2 briar/shadow hazard
-        const pulse = 0.75 + 0.25 * Math.sin(state.time * 5 + (h.phase || 0));
-        ctx.fillStyle = `rgba(185, 58, 92, ${(0.32 * pulse).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(h.x, h.y, h.radius + 6, 0, Math.PI * 2);
-        ctx.fill();
+        if (h.phaseState === "warning") {
+          // Visible warning before activation
+          const pulse = 0.5 + 0.5 * Math.sin(state.time * 10);
+          ctx.strokeStyle = `rgba(255, 195, 100, ${(0.55 + 0.4 * pulse).toFixed(2)})`;
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.radius + 4, 0, Math.PI * 2);
+          ctx.stroke();
 
-        ctx.fillStyle = "#5c1b2e";
-        ctx.beginPath();
-        ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
-        ctx.fill();
+          ctx.fillStyle = "rgba(255, 175, 90, 0.2)";
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (h.phaseState === "active") {
+          // Active Level 2 briar/shadow hazard
+          const pulse = 0.75 + 0.25 * Math.sin(state.time * 5 + (h.phase || 0));
+          ctx.fillStyle = `rgba(185, 58, 92, ${(0.36 * pulse).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.radius + 6, 0, Math.PI * 2);
+          ctx.fill();
 
-        ctx.strokeStyle = "#ff6b8b";
-        ctx.lineWidth = 2;
-        ctx.stroke();
+          ctx.fillStyle = "#5c1b2e";
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = "#ff6b8b";
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        } else {
+          // Recovery window (harmless)
+          ctx.strokeStyle = "rgba(130, 120, 160, 0.4)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = "rgba(75, 65, 95, 0.24)";
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.radius - 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
         // Inactive/dormant briar hazards kept harmless during Level 1 tutorial
         ctx.strokeStyle = "rgba(130, 115, 150, 0.28)";
