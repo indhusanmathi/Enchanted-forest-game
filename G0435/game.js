@@ -51,7 +51,9 @@
     trees: [],
     hazards: [],
     fireflies: [],
-    tutorialHintActive: true
+    tutorialHintActive: true,
+    revealEffect: null,
+    shrineLockedTimer: 0
   };
 
   function randomRange(min, max) {
@@ -167,6 +169,8 @@
   function resetWorld() {
     state.elapsed = 0;
     state.tutorialHintActive = true;
+    state.revealEffect = null;
+    state.shrineLockedTimer = 0;
     pointer.active = false;
 
     state.player.x = state.player.reset.x;
@@ -225,6 +229,13 @@
     if (state.mode !== "playing") return;
 
     state.elapsed += dt;
+    if (state.shrineLockedTimer > 0) {
+      state.shrineLockedTimer = Math.max(0, state.shrineLockedTimer - dt);
+    }
+    if (state.revealEffect) {
+      state.revealEffect.timer -= dt;
+      if (state.revealEffect.timer <= 0) state.revealEffect = null;
+    }
 
     let dx = 0;
     let dy = 0;
@@ -276,7 +287,9 @@
         w.state = "completed";
         w.attuned = true;
         if (i + 1 < state.wisps.length) {
-          state.wisps[i + 1].revealed = true;
+          const nextWisp = state.wisps[i + 1];
+          nextWisp.revealed = true;
+          state.revealEffect = { x: nextWisp.x, y: nextWisp.y, timer: 1.1 };
         }
         if (i === 0 || state.tutorialHintActive) {
           state.tutorialHintActive = false;
@@ -290,17 +303,24 @@
     }
     if (changed) updateHud();
 
-    // Update shrine state (idle | selected | completed)
+    // Update shrine state (idle | selected | completed); requires all wisps attuned
+    const allAttuned = state.wisps.every((w) => w.attuned);
     const shrineDist = distance(state.player, state.shrine);
     if (shrineDist < state.player.radius + state.shrine.radius) {
-      state.shrine.state = "completed";
-      state.shrine.discovered = true;
-      state.mode = "won";
-      const attunedCount = state.wisps.filter((w) => w.attuned).length;
-      winMessage.textContent = `You uncovered the hidden shrine in ${state.elapsed.toFixed(1)}s with ${attunedCount}/${state.wisps.length} wisps attuned.`;
-      winOverlay.classList.remove("hidden");
-      updateHud();
-    } else if (shrineDist < 130) {
+      if (allAttuned) {
+        state.shrine.state = "completed";
+        state.shrine.discovered = true;
+        state.mode = "won";
+        const attunedCount = state.wisps.filter((w) => w.attuned).length;
+        winMessage.textContent = `You uncovered the hidden shrine in ${state.elapsed.toFixed(1)}s with ${attunedCount}/${state.wisps.length} wisps attuned.`;
+        winOverlay.classList.remove("hidden");
+        updateHud();
+      } else {
+        state.shrine.state = "selected";
+        state.shrineLockedTimer = 1.4;
+        hudStatus.textContent = "Attune all magical lights before awakening the shrine";
+      }
+    } else if (allAttuned && shrineDist < 130) {
       state.shrine.state = "selected";
     } else {
       state.shrine.state = "idle";
@@ -554,12 +574,27 @@
     ctx.restore();
   }
 
+  function drawRevealEffect() {
+    if (!state.revealEffect) return;
+    const { x, y, timer } = state.revealEffect;
+    const progress = 1 - timer / 1.1;
+    const radius = 14 + progress * 34;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 217, 125, ${(1 - progress).toFixed(2)})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawHazards();
     drawShrine();
     drawTrees();
     drawWisps();
+    drawRevealEffect();
     drawTutorialHint();
     drawPlayer();
     drawFireflies();
