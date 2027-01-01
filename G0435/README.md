@@ -1,19 +1,36 @@
-# G0435 — Enchanted Forest (Level 1)
+# G0435 — Enchanted Forest
 
-A single-screen 2D HTML5 Canvas fantasy game where the player follows magical guiding lights through the Enchanted Forest to locate and awaken a hidden shrine.
+A single-screen 2D HTML5 Canvas & vanilla JavaScript fantasy game with sprite collision, state-driven motion/audio feedback, and HUD state tracking.
+
+## Objective
+Precisely follow the sequential magical lights to locate and awaken the hidden shrine in the Enchanted Forest.
+
+## Static Release Structure (Relative Paths)
+- `index.html` — loads `./style.css` and `./game.js` via relative paths
+- `style.css` — responsive `100dvh` layout fitting the `960x540` logical canvas, HUD, and controls bar
+- `game.js` — single `requestAnimationFrame` loop, Level 1 & Level 2 state machines, Web Audio cues, and collision logic
+
+*(No debug overlays are present.)*
 
 ## Controls
 - **Move**: `WASD` / `Arrow Keys` or `Click / Drag` on the canvas
-- **Start / Retry**: `Start Journey` button, `Retry` button, `R` key, or `Journey Again` button
+- **Retry Current Level**: `R` key or **Retry** button
+- **Play Again (Return to Level 1 Tutorial)**: **Play Again** button on the victory overlay
+- **Mute / Unmute Audio**: `M` key or **Sound: On / Off** button
 
-## Level 1 Playthrough & Verification Record
+## Winning Steps
+1. **Level 1 — Enchanted Forest (Tutorial)**:
+   - Click **Start Journey**.
+   - Follow the pulsing `"Touch to attune"` hint to attune to the first golden wisp.
+   - Attune to each newly revealed wisp in sequence (`5 / 5`) while avoiding trees (later hazards remain dormant).
+   - Touch the hidden shrine to awaken it and unlock **Next Level**.
+2. **Level 2 — Briar Hollow**:
+   - Click **Next Level** after Level 1.
+   - Navigate around the patrolling briar hazards—wait out their **Warning** (amber dashed) and **Active** (crimson) phases and cross during **Recovery** (muted violet).
+   - Attune to all `6 / 6` guiding wisps in sequence, then touch the shrine to win.
 
-> **Environment Note**: Automated browser execution could not run in this session (`chrome_devtools` MCP and `python`/`node` were unavailable). The behaviors below are verified in `G0435/game.js` and ready for local browser confirmation.
+## AI Assistance & Team Changes
+- Implemented iteratively with AI assistance across layout (`960x540` + pointer bounding-rect mapping), Enchanted Forest scene art, interactive object state machines (`idle` / `selected` / `completed` + `reset`), sequential wisp reveals, Level 1 & Level 2 rules, reduced-motion feedback, Web Audio cues with mute, and full level flow.
 
-| Step | Input / Action | Expected / Code-Verified Result |
-| --- | --- | --- |
-| 1. Fresh Load & Start | Open `index.html`, click **Start Journey** | `startOverlay` hides, `state.mode` becomes `"playing"`, `Wisps: 0 / 5`, `Time: 0.0s` starts ticking, and only the first wisp (`revealed: true`) is visible. |
-| 2. First Hint | Observe the first wisp on start | `drawTutorialHint()` renders a pulsing golden ring and `"Touch to attune"` label above `wisps[0]`; HUD shows `"Tutorial: Move to the first golden light to attune"`. |
-| 3. Incorrect Action (Near Miss / Early Shrine) | Move directly to the shrine before attuning all 5 wisps | `allAttuned` is `false`; shrine enters `"selected"` state, `state.mode` stays `"playing"`, win is blocked, and HUD displays `"Attune all magical lights before awakening the shrine"`. |
-| 4. Restart / Retry | Press `R` or click **Retry** | `resetWorld()` restores `player`, `shrine`, and all `wisps` to their `reset` coordinates and `"idle"` state, resets `elapsed` to `0`, and re-enables the tutorial hint. |
-| 5. Complete Winning Sequence | Move sequentially through wisps 1–5, then touch the shrine | Each attuned wisp transitions to `"completed"` (emerald-cyan), reveals the next wisp with a golden pulse, and touching the shrine after `5 / 5` wisps transitions `state.mode` to `"won"`, freezes the HUD timer, and shows `#winOverlay`. |
+## Open Issues / Unrun Checks
+- **Live Browser Verification**: Automated browser testing from a clean folder could not run in this environment because `chrome_devtools` MCP and `python`/`node` were unavailable. Please run a quick local static-server check before tagging/committing `G0435 release check`.
