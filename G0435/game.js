@@ -17,6 +17,11 @@
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
 
+  const LEVEL_CONSTRAINTS = {
+    1: { wisps: 5, activeHazards: false, hazardPenalty: "none" },
+    2: { wisps: 6, activeHazards: true, hazardPenalty: "respawn" }
+  };
+
   const keys = new Set();
   const pointer = { active: false, x: 0, y: 0 };
 
@@ -93,9 +98,10 @@
     state.shrine.state = state.shrine.reset.state;
     state.shrine.discovered = false;
 
-    // Create guiding magical wisps (5 in Level 1, 6 in Level 2)
+    // Create guiding magical wisps using the active level's constraint config
+    const levelConfig = LEVEL_CONSTRAINTS[level] || LEVEL_CONSTRAINTS[1];
     state.wisps = [];
-    const totalWisps = level === 2 ? 6 : 5;
+    const totalWisps = levelConfig.wisps;
     for (let i = 0; i < totalWisps; i++) {
       const t = (i + 1) / (totalWisps + 1);
       const baseX = state.player.x + (state.shrine.x - state.player.x) * t;
@@ -142,7 +148,7 @@
     }
 
     // Hazards: dormant in Level 1 tutorial, active competing briar pattern in Level 2
-    if (level === 2) {
+    if (levelConfig.activeHazards) {
       state.hazards = [
         { baseX: WIDTH * 0.34, baseY: HEIGHT * 0.30, x: WIDTH * 0.34, y: HEIGHT * 0.30, shape: { type: "circle", radius: 24 }, radius: 24, active: true, vy: 58, range: 95, phase: 0 },
         { baseX: WIDTH * 0.54, baseY: HEIGHT * 0.66, x: WIDTH * 0.54, y: HEIGHT * 0.66, shape: { type: "circle", radius: 26 }, radius: 26, active: true, vy: 64, range: 105, phase: 1.7 },
@@ -301,15 +307,18 @@
       }
     }
 
-    // Update active Level 2 hazards
-    for (const h of state.hazards) {
-      if (!h.active) continue;
-      h.y = h.baseY + Math.sin(state.time * 1.6 + h.phase) * h.range;
-      if (circlesOverlap(state.player, h)) {
-        state.player.x = state.player.reset.x;
-        state.player.y = state.player.reset.y;
-        pointer.active = false;
-        hudStatus.textContent = "Touched a briar hazard! Returned to the glade";
+    // Update active Level 2 hazards (only when level constraint enables activeHazards)
+    const levelConfig = LEVEL_CONSTRAINTS[state.level] || LEVEL_CONSTRAINTS[1];
+    if (levelConfig.activeHazards) {
+      for (const h of state.hazards) {
+        if (!h.active) continue;
+        h.y = h.baseY + Math.sin(state.time * 1.6 + h.phase) * h.range;
+        if (circlesOverlap(state.player, h) && levelConfig.hazardPenalty === "respawn") {
+          state.player.x = state.player.reset.x;
+          state.player.y = state.player.reset.y;
+          pointer.active = false;
+          hudStatus.textContent = "Touched a briar hazard! Returned to the glade";
+        }
       }
     }
 
