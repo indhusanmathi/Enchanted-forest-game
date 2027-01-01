@@ -6,7 +6,9 @@
   const winOverlay = document.getElementById("winOverlay");
   const startBtn = document.getElementById("startBtn");
   const restartBtn = document.getElementById("restartBtn");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
   const retryBarBtn = document.getElementById("retryBarBtn");
+  const hudTitle = document.querySelector(".hud-title");
   const hudStatus = document.getElementById("hudStatus");
   const hudWisps = document.getElementById("hudWisps");
   const hudTime = document.getElementById("hudTime");
@@ -27,6 +29,7 @@
   }
 
   const state = {
+    level: 1,
     mode: "title", // "title" | "playing" | "won"
     time: 0,
     elapsed: 0,
@@ -69,9 +72,12 @@
     return distance(a, b) < a.shape.radius + b.shape.radius;
   }
 
-  function buildWorld() {
+  function buildWorld(level = state.level) {
+    state.level = level;
     state.elapsed = 0;
-    state.tutorialHintActive = true;
+    state.tutorialHintActive = level === 1;
+    state.revealEffect = null;
+    state.shrineLockedTimer = 0;
     const startY = randomRange(110, HEIGHT - 110);
     state.player.reset = { x: 95, y: startY, state: "idle" };
     state.player.x = state.player.reset.x;
@@ -87,14 +93,14 @@
     state.shrine.state = state.shrine.reset.state;
     state.shrine.discovered = false;
 
-    // Create 5 guiding magical wisps along a winding path toward the shrine
+    // Create guiding magical wisps (5 in Level 1, 6 in Level 2)
     state.wisps = [];
-    const totalWisps = 5;
+    const totalWisps = level === 2 ? 6 : 5;
     for (let i = 0; i < totalWisps; i++) {
       const t = (i + 1) / (totalWisps + 1);
       const baseX = state.player.x + (state.shrine.x - state.player.x) * t;
       const baseY = state.player.y + (state.shrine.y - state.player.y) * t;
-      const offsetY = Math.sin(i * 1.9 + 0.6) * 110;
+      const offsetY = Math.sin(i * 1.9 + 0.6) * (level === 2 ? 130 : 110);
       const wy = Math.max(70, Math.min(HEIGHT - 70, baseY + offsetY));
       state.wisps.push({
         baseX,
@@ -135,11 +141,19 @@
       state.trees.push({ x: tx, y: ty, radius });
     }
 
-    // Dormant/inactive later hazards deeper in the forest
-    state.hazards = [
-      { x: WIDTH * 0.56, y: HEIGHT * 0.28, radius: 24, active: false },
-      { x: WIDTH * 0.72, y: HEIGHT * 0.74, radius: 26, active: false }
-    ];
+    // Hazards: dormant in Level 1 tutorial, active competing briar pattern in Level 2
+    if (level === 2) {
+      state.hazards = [
+        { baseX: WIDTH * 0.34, baseY: HEIGHT * 0.30, x: WIDTH * 0.34, y: HEIGHT * 0.30, shape: { type: "circle", radius: 24 }, radius: 24, active: true, vy: 58, range: 95, phase: 0 },
+        { baseX: WIDTH * 0.54, baseY: HEIGHT * 0.66, x: WIDTH * 0.54, y: HEIGHT * 0.66, shape: { type: "circle", radius: 26 }, radius: 26, active: true, vy: 64, range: 105, phase: 1.7 },
+        { baseX: WIDTH * 0.74, baseY: HEIGHT * 0.42, x: WIDTH * 0.74, y: HEIGHT * 0.42, shape: { type: "circle", radius: 24 }, radius: 24, active: true, vy: 60, range: 100, phase: 3.1 }
+      ];
+    } else {
+      state.hazards = [
+        { x: WIDTH * 0.56, y: HEIGHT * 0.28, shape: { type: "circle", radius: 24 }, radius: 24, active: false },
+        { x: WIDTH * 0.72, y: HEIGHT * 0.74, shape: { type: "circle", radius: 26 }, radius: 26, active: false }
+      ];
+    }
 
     // Ambient fireflies
     state.fireflies = Array.from({ length: 40 }, () => ({
@@ -156,6 +170,8 @@
 
   function updateHud() {
     const attunedCount = state.wisps.filter((w) => w.attuned).length;
+    hudTitle.textContent =
+      state.level === 2 ? "Level 2 \u2022 Briar Hollow" : "Level 1 \u2022 Enchanted Forest";
     hudWisps.textContent = `Wisps: ${attunedCount} / ${state.wisps.length}`;
     hudTime.textContent = `Time: ${state.elapsed.toFixed(1)}s`;
 
@@ -201,15 +217,17 @@
     updateHud();
   }
 
-  function startGame() {
-    if (state.wisps.length === 0) {
-      buildWorld();
+  function startGame(level = state.level) {
+    clearHeldInputs();
+    if (level !== state.level || state.wisps.length === 0) {
+      buildWorld(level);
     } else {
       resetWorld();
     }
     state.mode = "playing";
     startOverlay.classList.add("hidden");
     winOverlay.classList.add("hidden");
+    nextLevelBtn.classList.add("hidden");
     updateHud();
   }
 
@@ -283,6 +301,18 @@
       }
     }
 
+    // Update active Level 2 hazards
+    for (const h of state.hazards) {
+      if (!h.active) continue;
+      h.y = h.baseY + Math.sin(state.time * 1.6 + h.phase) * h.range;
+      if (circlesOverlap(state.player, h)) {
+        state.player.x = state.player.reset.x;
+        state.player.y = state.player.reset.y;
+        pointer.active = false;
+        hudStatus.textContent = "Touched a briar hazard! Returned to the glade";
+      }
+    }
+
     // Update wisp states (idle | selected | completed) using exact sprite bounds and prevent double credit
     let changed = false;
     for (let i = 0; i < state.wisps.length; i++) {
@@ -318,6 +348,11 @@
         state.mode = "won";
         const attunedCount = state.wisps.filter((w) => w.attuned).length;
         winMessage.textContent = `You uncovered the hidden shrine in ${state.elapsed.toFixed(1)}s with ${attunedCount}/${state.wisps.length} wisps attuned.`;
+        if (state.level === 1) {
+          nextLevelBtn.classList.remove("hidden");
+        } else {
+          nextLevelBtn.classList.add("hidden");
+        }
         winOverlay.classList.remove("hidden");
         updateHud();
       } else {
@@ -530,20 +565,38 @@
   }
 
   function drawHazards() {
-    // Inactive/dormant briar hazards kept harmless during the tutorial
     for (const h of state.hazards) {
       ctx.save();
-      ctx.strokeStyle = "rgba(130, 115, 150, 0.28)";
-      ctx.setLineDash([4, 5]);
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
-      ctx.stroke();
+      if (h.active) {
+        // Active Level 2 briar/shadow hazard
+        const pulse = 0.75 + 0.25 * Math.sin(state.time * 5 + (h.phase || 0));
+        ctx.fillStyle = `rgba(185, 58, 92, ${(0.32 * pulse).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius + 6, 0, Math.PI * 2);
+        ctx.fill();
 
-      ctx.fillStyle = "rgba(90, 78, 110, 0.18)";
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, h.radius - 4, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = "#5c1b2e";
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#ff6b8b";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else {
+        // Inactive/dormant briar hazards kept harmless during Level 1 tutorial
+        ctx.strokeStyle = "rgba(130, 115, 150, 0.28)";
+        ctx.setLineDash([4, 5]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(90, 78, 110, 0.18)";
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius - 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -642,9 +695,10 @@
 
   window.addEventListener("blur", clearHeldInputs);
 
-  startBtn.addEventListener("click", startGame);
-  restartBtn.addEventListener("click", startGame);
-  retryBarBtn.addEventListener("click", startGame);
+  startBtn.addEventListener("click", () => startGame(1));
+  restartBtn.addEventListener("click", () => startGame(state.level));
+  nextLevelBtn.addEventListener("click", () => startGame(2));
+  retryBarBtn.addEventListener("click", () => startGame(state.level));
 
   canvas.addEventListener("pointerdown", (e) => {
     const pos = mapPointerToCanvas(e);
