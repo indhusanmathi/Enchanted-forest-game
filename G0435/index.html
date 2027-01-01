@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Whispering Woods — Find the Hidden Shrine</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud">
+      <div class="hud-title">Whispering Woods</div>
+      <div class="hud-status" id="hudStatus">Follow the magical lights</div>
+      <div class="hud-wisps" id="hudWisps">Wisps Attuned: 0 / 5</div>
+    </header>
+
+    <div class="canvas-wrap">
+      <canvas id="gameCanvas" width="960" height="580"></canvas>
+
+      <div class="overlay" id="startOverlay">
+        <div class="overlay-card">
+          <h1>Whispering Woods</h1>
+          <p>
+            Darkness blankets the enchanted forest. Follow the drifting magical lights
+            to attune with the woods and uncover the hidden ancient shrine.
+          </p>
+          <p class="controls-hint">Move with <strong>WASD</strong> or <strong>Arrow Keys</strong></p>
+          <button id="startBtn" class="btn-primary" type="button">Start Journey</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="winOverlay">
+        <div class="overlay-card">
+          <h1>Shrine Discovered</h1>
+          <p id="winMessage">
+            You followed the magical lights through the mist and awakened the ancient shrine.
+          </p>
+          <button id="restartBtn" class="btn-primary" type="button">Journey Again</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
