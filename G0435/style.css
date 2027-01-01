@@ -50,9 +50,21 @@ body {
   color: #cbe7e2;
 }
 
+.hud-metrics {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
 .hud-wisps {
   font-weight: 600;
   color: #ffd97d;
+}
+
+.hud-time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #9bf6df;
 }
 
 .canvas-wrap {

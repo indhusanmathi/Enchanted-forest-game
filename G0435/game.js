@@ -9,6 +9,7 @@
   const retryBarBtn = document.getElementById("retryBarBtn");
   const hudStatus = document.getElementById("hudStatus");
   const hudWisps = document.getElementById("hudWisps");
+  const hudTime = document.getElementById("hudTime");
   const winMessage = document.getElementById("winMessage");
 
   const WIDTH = canvas.width;
@@ -155,7 +156,8 @@
 
   function updateHud() {
     const attunedCount = state.wisps.filter((w) => w.attuned).length;
-    hudWisps.textContent = `Wisps Attuned: ${attunedCount} / ${state.wisps.length}`;
+    hudWisps.textContent = `Wisps: ${attunedCount} / ${state.wisps.length}`;
+    hudTime.textContent = `Time: ${state.elapsed.toFixed(1)}s`;
 
     if (state.mode === "title") {
       hudStatus.textContent = "Press Start Journey to enter the woods";
@@ -233,6 +235,7 @@
     if (state.mode !== "playing") return;
 
     state.elapsed += dt;
+    hudTime.textContent = `Time: ${state.elapsed.toFixed(1)}s`;
     if (state.shrineLockedTimer > 0) {
       state.shrineLockedTimer = Math.max(0, state.shrineLockedTimer - dt);
     }
