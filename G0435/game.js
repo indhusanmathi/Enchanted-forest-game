@@ -18,8 +18,21 @@
   const HEIGHT = canvas.height;
 
   const LEVEL_CONSTRAINTS = {
-    1: { wisps: 5, activeHazards: false, hazardPenalty: "none" },
-    2: { wisps: 6, activeHazards: true, hazardPenalty: "respawn" }
+    1: {
+      wisps: 5,
+      activeHazards: false,
+      hazardPenalty: "none"
+    },
+    2: {
+      wisps: 6,
+      activeHazards: true,
+      hazardPenalty: "respawn",
+      warningDuration: 1.3,
+      activeDuration: 1.5,
+      recoveryDuration: 1.6,
+      patrolSpeed: 1.35,
+      patrolRange: 95
+    }
   };
 
   const keys = new Set();
@@ -331,12 +344,12 @@
       }
     }
 
-    // Update active Level 2 hazards: warning (1.2s) -> active (1.8s) -> recovery (1.4s)
+    // Update active Level 2 hazards using LEVEL_CONSTRAINTS timing & patrol limits
     const levelConfig = LEVEL_CONSTRAINTS[state.level] || LEVEL_CONSTRAINTS[1];
     if (levelConfig.activeHazards) {
-      const WARNING_DUR = 1.2;
-      const ACTIVE_DUR = 1.8;
-      const RECOVERY_DUR = 1.4;
+      const WARNING_DUR = levelConfig.warningDuration;
+      const ACTIVE_DUR = levelConfig.activeDuration;
+      const RECOVERY_DUR = levelConfig.recoveryDuration;
       const TOTAL_CYCLE = WARNING_DUR + ACTIVE_DUR + RECOVERY_DUR;
 
       for (const h of state.hazards) {
@@ -350,7 +363,7 @@
           h.phaseState = "recovery";
         }
 
-        h.y = h.baseY + Math.sin(state.time * 1.6 + h.phase) * h.range;
+        h.y = h.baseY + Math.sin(state.time * levelConfig.patrolSpeed + h.phase) * levelConfig.patrolRange;
         if (h.phaseState === "active" && circlesOverlap(state.player, h) && levelConfig.hazardPenalty === "respawn") {
           state.player.x = state.player.reset.x;
           state.player.y = state.player.reset.y;
