@@ -8,6 +8,7 @@
   const restartBtn = document.getElementById("restartBtn");
   const nextLevelBtn = document.getElementById("nextLevelBtn");
   const retryBarBtn = document.getElementById("retryBarBtn");
+  const muteBtn = document.getElementById("muteBtn");
   const hudTitle = document.querySelector(".hud-title");
   const hudStatus = document.getElementById("hudStatus");
   const hudWisps = document.getElementById("hudWisps");
@@ -50,6 +51,7 @@
   const state = {
     level: 1,
     mode: "title", // "title" | "playing" | "won"
+    muted: false,
     time: 0,
     elapsed: 0,
     player: {
@@ -81,6 +83,60 @@
 
   function randomRange(min, max) {
     return min + Math.random() * (max - min);
+  }
+
+  let audioCtx = null;
+
+  function ensureAudio() {
+    if (state.muted) return null;
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, duration, type = "sine", gainVal = 0.08, delay = 0) {
+    const ctxAudio = ensureAudio();
+    if (!ctxAudio || state.muted) return;
+    const now = ctxAudio.currentTime + delay;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function playValidCue() {
+    playTone(523.25, 0.14, "sine", 0.08, 0);
+    playTone(659.25, 0.18, "triangle", 0.08, 0.07);
+  }
+
+  function playWarningCue() {
+    playTone(220, 0.14, "triangle", 0.09, 0);
+    playTone(174.61, 0.18, "sawtooth", 0.06, 0.08);
+  }
+
+  function playCompletionCue() {
+    playTone(523.25, 0.16, "sine", 0.09, 0);
+    playTone(659.25, 0.16, "sine", 0.09, 0.1);
+    playTone(783.99, 0.28, "triangle", 0.1, 0.2);
+  }
+
+  function toggleMute() {
+    state.muted = !state.muted;
+    muteBtn.textContent = state.muted ? "Sound: Off" : "Sound: On";
+    muteBtn.setAttribute("aria-pressed", String(state.muted));
   }
 
   function distance(a, b) {
@@ -254,6 +310,7 @@
   }
 
   function startGame(level = state.level) {
+    ensureAudio();
     clearHeldInputs();
     if (level !== state.level || state.wisps.length === 0) {
       buildWorld(level);
@@ -375,6 +432,7 @@
           state.player.y = state.player.reset.y;
           pointer.active = false;
           hudStatus.textContent = "Touched an active briar hazard! Returned to the glade";
+          playWarningCue();
         }
       }
     }
@@ -388,6 +446,7 @@
       if (circlesOverlap(state.player, w)) {
         w.state = "completed";
         w.attuned = true;
+        playValidCue();
         if (i + 1 < state.wisps.length) {
           const nextWisp = state.wisps[i + 1];
           nextWisp.revealed = true;
@@ -412,6 +471,7 @@
         state.shrine.state = "completed";
         state.shrine.discovered = true;
         state.mode = "won";
+        playCompletionCue();
         const attunedCount = state.wisps.filter((w) => w.attuned).length;
         winMessage.textContent = `You uncovered the hidden shrine in ${state.elapsed.toFixed(1)}s with ${attunedCount}/${state.wisps.length} wisps attuned.`;
         if (state.level === 1) {
@@ -431,6 +491,9 @@
     updateHud();
       } else {
         const remaining = state.wisps.filter((w) => !w.attuned).length;
+        if (state.shrineLockedTimer <= 0) {
+          playWarningCue();
+        }
         state.shrine.state = "selected";
         state.shrineLockedTimer = 1.4;
         hudStatus.textContent = `Shrine locked: attune ${remaining} more magical ${remaining === 1 ? "light" : "lights"}`;
@@ -803,6 +866,10 @@
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
       e.preventDefault();
     }
+    if (e.code === "KeyM" && !e.repeat) {
+      toggleMute();
+      return;
+    }
     if (e.code === "KeyR" && !e.repeat) {
       startGame();
       return;
@@ -824,6 +891,7 @@
   restartBtn.addEventListener("click", () => startGame(state.level));
   nextLevelBtn.addEventListener("click", () => startGame(2));
   retryBarBtn.addEventListener("click", () => startGame(state.level));
+  muteBtn.addEventListener("click", toggleMute);
 
   canvas.addEventListener("pointerdown", (e) => {
     const pos = mapPointerToCanvas(e);
